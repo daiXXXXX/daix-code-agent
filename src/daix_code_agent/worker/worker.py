@@ -1,6 +1,7 @@
 import asyncio
 from concurrent.futures.thread import ThreadPoolExecutor
 from datetime import timedelta
+from typing import Any
 
 from temporalio import workflow, activity
 from temporalio.client import Client
@@ -23,14 +24,33 @@ def run_activity(request: dict[str, str]) -> dict[str, str]:
         },
     )
 
-    return result
+    return {"result": result["messages"][-1].text}
+
 
 @workflow.defn
 class Agent_Workflow:
     @workflow.run
     async def run(self, request: dict[str, str]) -> dict[str, str]:
-        result = await workflow.execute_activity(run_activity, request, start_to_close_timeout=timedelta(minutes=2))
-        return {"result": result["messages"][-1].text}
+        # Older executions recorded LangChain messages as the Activity result.
+        result = await workflow.execute_activity(
+            "run_activity",
+            request,
+            result_type=dict[str, Any],
+            start_to_close_timeout=timedelta(minutes=2),
+        )
+        if "result" in result:
+            return {"result": result["result"]}
+
+        content = result["messages"][-1]["content"]
+        if isinstance(content, str):
+            return {"result": content}
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif block.get("type") == "text":
+                parts.append(block["text"])
+        return {"result": "".join(parts)}
 
 
 async def main() -> None:
