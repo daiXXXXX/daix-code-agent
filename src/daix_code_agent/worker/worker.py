@@ -1,5 +1,6 @@
 import asyncio
 from concurrent.futures.thread import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
@@ -10,31 +11,33 @@ from temporalio.worker import Worker
 from daix_code_agent.new_agent import New_Agent
 
 
+@dataclass
+class RunResult:
+    result: str
+    tools_called: list[str] = field(default_factory=list)
+
+
 @activity.defn
-def run_activity(request: dict[str, str]) -> dict[str, str]:
+def run_activity(request: dict[str, str]) -> RunResult:
     from daix_code_agent.tools.run_command import run_command
     from daix_code_agent.tools.search_files import search_files
     from daix_code_agent.tools.websearch import websearch
 
-    agent = New_Agent([websearch, run_command, search_files])
+    tools_called: list[str] = []
+    agent = New_Agent([websearch, run_command, search_files], tools_called=tools_called)
 
     result = agent.invoke(
-        {
-            "messages": [{"role": "user", "content": request["prompt"]}]
-        },
-        config={
-            "max_concurrency": 1,
-            "recursion_limit": 100,
-        },
+        {"messages": [{"role": "user", "content": request["prompt"]}]},
+        config={"max_concurrency": 1, "recursion_limit": 100},
     )
 
-    return {"result": result["messages"][-1].text}
+    return RunResult(result=result["messages"][-1].text, tools_called=tools_called)
 
 
 @workflow.defn
 class Agent_Workflow:
     @workflow.run
-    async def run(self, request: dict[str, str]) -> dict[str, str]:
+    async def run(self, request: dict[str, str]) -> RunResult:
         # Older executions recorded LangChain messages as the Activity result.
         result = await workflow.execute_activity(
             "run_activity",
@@ -42,19 +45,13 @@ class Agent_Workflow:
             result_type=dict[str, Any],
             start_to_close_timeout=timedelta(minutes=2),
         )
-        if "result" in result:
-            return {"result": result["result"]}
-
-        content = result["messages"][-1]["content"]
-        if isinstance(content, str):
-            return {"result": content}
-        parts = []
-        for block in content:
-            if isinstance(block, str):
-                parts.append(block)
-            elif block.get("type") == "text":
-                parts.append(block["text"])
-        return {"result": "".join(parts)}
+        if "result" not in result:
+            content = result["messages"][-1]["content"]
+            result["result"] = content if isinstance(content, str) else "".join(
+                block if isinstance(block, str) else block["text"]
+                for block in content if isinstance(block, str) or block.get("type") == "text"
+            )
+        return RunResult(result=result["result"], tools_called=result.get("tools_called", []))
 
 
 async def main() -> None:
