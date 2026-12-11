@@ -12,7 +12,11 @@ from daix_code_agent.new_agent import New_Agent
 
 @activity.defn
 def run_activity(request: dict[str, str]) -> dict[str, str]:
-    agent = New_Agent([])
+    from daix_code_agent.tools.run_command import run_command
+    from daix_code_agent.tools.search_files import search_files
+    from daix_code_agent.tools.websearch import websearch
+
+    agent = New_Agent([websearch, run_command, search_files])
 
     result = agent.invoke(
         {
@@ -67,5 +71,12 @@ async def main() -> None:
         )
         await  worker.run()
 
-if __name__ == "__main__":
+def start() -> None:
+    from dotenv import load_dotenv
+
+    load_dotenv()
     asyncio.run(main())
+
+
+if __name__ == "__main__":
+    start()
