@@ -31,6 +31,7 @@ class WorkerResultTests(unittest.TestCase):
             patch.dict("os.environ", OPENAI_API_KEY="test", OPENAI_BASE_URL="test"),
             patch("langchain_openai.ChatOpenAI", return_value=TestModel(responses=responses)),
             patch("daix_code_agent.tools.websearch.DDGS") as search,
+            patch("daix_code_agent.worker.chunks.post_chunk") as callback,
             patch("daix_code_agent.worker.worker.workflow.execute_activity",
                   new_callable=AsyncMock, side_effect=execute_activity),
         ):
@@ -41,3 +42,5 @@ class WorkerResultTests(unittest.TestCase):
         self.assertEqual(first, RunResult("完成", ["websearch", "websearch"]))
         self.assertEqual(second, RunResult("无需搜索", []))
         self.assertEqual(search.return_value.text.call_count, 2)
+        self.assertEqual([call.args for call in callback.call_args_list],
+                         [(1, "完成"), (1, "无需搜索")])

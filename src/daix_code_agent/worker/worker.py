@@ -19,6 +19,9 @@ class RunResult:
 
 @activity.defn
 def run_activity(request: dict[str, str]) -> RunResult:
+    from langchain_core.messages import AIMessage
+
+    from daix_code_agent.worker.chunks import post_chunk
     from daix_code_agent.tools.run_command import run_command
     from daix_code_agent.tools.search_files import search_files
     from daix_code_agent.tools.websearch import websearch
@@ -26,12 +29,30 @@ def run_activity(request: dict[str, str]) -> RunResult:
     tools_called: list[str] = []
     agent = New_Agent([websearch, run_command, search_files], tools_called=tools_called)
 
-    result = agent.invoke(
+    stream = agent.stream(
         {"messages": [{"role": "user", "content": request["prompt"]}]},
-        config={"max_concurrency": 1, "recursion_limit": 100},
+        config={"max_concurrency": 2, "recursion_limit": 100},
+        stream_mode=["messages", "values"],
+        version="v2",
     )
 
-    return RunResult(result=result["messages"][-1].text, tools_called=tools_called)
+    seq = 0
+    final_text = ""
+    for event in stream:
+        if event["type"] == "values":
+            final_text = event["data"]["messages"][-1].text
+            continue
+
+        message, _ = event["data"]
+        if not isinstance(message, AIMessage) or not message.text:
+            continue
+
+        seq += 1
+        text = str(message.text)
+        print(f"[chunk {seq}] {text}", flush=True)
+        post_chunk(seq, text)
+
+    return RunResult(result=final_text, tools_called=tools_called)
 
 
 @workflow.defn

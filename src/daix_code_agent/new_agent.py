@@ -14,6 +14,7 @@ def New_Agent(tools, *, tools_called: list[str] | None = None):
         return handler(request)
 
     client = ChatOpenAI(
+        streaming=True,
         model=os.getenv("OPENAI_MODEL", "qwen3.5-flash"),
         api_key=os.environ["OPENAI_API_KEY"],
         base_url=os.environ["OPENAI_BASE_URL"],
