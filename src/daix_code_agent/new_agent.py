@@ -18,7 +18,7 @@ def New_Agent(tools, *, tools_called: list[str] | None = None):
         model=os.getenv("OPENAI_MODEL", "qwen3.5-flash"),
         api_key=os.environ["OPENAI_API_KEY"],
         base_url=os.environ["OPENAI_BASE_URL"],
-        use_responses_api=False
+        use_responses_api=False,
     )
 
     agent = create_agent(

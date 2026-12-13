@@ -15,6 +15,14 @@ class TestModel(FakeMessagesListChatModel):
 
 
 class WorkerResultTests(unittest.TestCase):
+    def test_history_precedes_current_prompt(self):
+        history = [{"role": "user", "content": "项目代号是青竹"},
+                   {"role": "assistant", "content": "记住了"}]
+        with patch("daix_code_agent.worker.worker.New_Agent") as create:
+            run_activity({"prompt": "代号是什么？", "history": history})
+        messages = create.return_value.stream.call_args.args[0]["messages"]
+        self.assertEqual(messages, [*history, {"role": "user", "content": "代号是什么？"}])
+
     def test_workflow_returns_result_with_and_without_tool_calls(self):
         async def execute_activity(_, request, *, result_type, **kwargs):
             converter = DataConverter.default

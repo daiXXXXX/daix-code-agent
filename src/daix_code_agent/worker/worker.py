@@ -2,13 +2,18 @@ import asyncio
 from concurrent.futures.thread import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from temporalio import workflow, activity
 from temporalio.client import Client
 from temporalio.worker import Worker
 
 from daix_code_agent.new_agent import New_Agent
+
+
+class RunRequest(TypedDict):
+    prompt: str
+    history: NotRequired[list[dict[str, str]]]
 
 
 @dataclass
@@ -18,7 +23,7 @@ class RunResult:
 
 
 @activity.defn
-def run_activity(request: dict[str, str]) -> RunResult:
+def run_activity(request: RunRequest) -> RunResult:
     from langchain_core.messages import AIMessage
 
     from daix_code_agent.worker.chunks import post_chunk
@@ -30,7 +35,7 @@ def run_activity(request: dict[str, str]) -> RunResult:
     agent = New_Agent([websearch, run_command, search_files], tools_called=tools_called)
 
     stream = agent.stream(
-        {"messages": [{"role": "user", "content": request["prompt"]}]},
+        {"messages": [*request.get("history", []), {"role": "user", "content": request["prompt"]}]},
         config={"max_concurrency": 2, "recursion_limit": 100},
         stream_mode=["messages", "values"],
         version="v2",
@@ -58,7 +63,7 @@ def run_activity(request: dict[str, str]) -> RunResult:
 @workflow.defn
 class Agent_Workflow:
     @workflow.run
-    async def run(self, request: dict[str, str]) -> RunResult:
+    async def run(self, request: RunRequest) -> RunResult:
         # Older executions recorded LangChain messages as the Activity result.
         result = await workflow.execute_activity(
             "run_activity",
